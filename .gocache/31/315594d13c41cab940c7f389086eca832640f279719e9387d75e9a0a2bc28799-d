@@ -1,0 +1,5 @@
+./main.go
+./typing.go
+./weather.go
+./main_test.go
+./typing_test.go

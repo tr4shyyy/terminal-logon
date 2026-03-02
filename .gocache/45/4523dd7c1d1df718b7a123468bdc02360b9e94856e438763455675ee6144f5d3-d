@@ -1,0 +1,11 @@
+# test log
+getenv CODEX_THREAD_ID
+getenv CODEX_MANAGED_BY_NPM
+getenv TERM_PROGRAM
+getenv CODEX_THREAD_ID
+getenv CODEX_MANAGED_BY_NPM
+getenv TERM_PROGRAM
+getenv CODEX_THREAD_ID
+getenv CODEX_THREAD_ID
+getenv TERM_LOGON_HOME
+open C:\Users\nolyn\term_logon\monkeytype\frontend\static\languages\english_1k.json

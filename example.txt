@@ -1,0 +1,367 @@
+# region Hide Console Window (No changes needed here from previous version)
+# Add necessary assembly for interop with Win32 API
+Add-Type -AssemblyName System.Runtime.InteropServices
+
+# Define the C# code including necessary using directives and the class.
+# Using "@"..."@" for the here-string and a flattened class structure.
+$cSharpCode = @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class ConsoleHider
+{
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetConsoleWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    public const int SW_HIDE = 0;
+    public const int SW_SHOW = 5;
+}
+"@
+
+try {
+    Add-Type -TypeDefinition $cSharpCode -ErrorAction Stop
+
+    $consoleHandle = [ConsoleHider]::GetConsoleWindow()
+
+    if ($consoleHandle -ne [System.IntPtr]::Zero) {
+        $SW_HIDE = [ConsoleHider]::SW_HIDE
+        $success = [ConsoleHider]::ShowWindow($consoleHandle, $SW_HIDE)
+        if (-not $success) {
+            Write-Warning "Failed to hide console: ShowWindow call returned false."
+        }
+    } else {
+        Write-Warning "Failed to hide console: GetConsoleWindow returned a null handle (console might not exist or is already hidden/headless)."
+    }
+} catch {
+    Write-Error "An error occurred during console hiding setup: $($_.Exception.Message)"
+    Write-Warning "The initial PowerShell console window will remain visible due to the error above."
+}
+# endregion
+
+
+# region Assembly Loading
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+# endregion
+
+# region Global Fonts
+$fontName = "JetBrains Mono"
+$headerFont = New-Object System.Drawing.Font($fontName, 10, [System.Drawing.FontStyle]::Bold)
+$launchFont = New-Object System.Drawing.Font($fontName, 14, [System.Drawing.FontStyle]::Bold)
+# endregion
+
+# region Show-ButtonSplash Function (No changes needed here)
+function Show-ButtonSplash {
+    param (
+        [Parameter(Mandatory=$true)]
+        [string]$ImagePath,
+
+        [Parameter()]
+        [int]$DurationSeconds = 2, # Default duration for the splash screen
+
+        [Parameter()]
+        [string]$SplashTitle = "Loading..." # Optional title for the splash window
+    )
+
+    $extension = [System.IO.Path]::GetExtension($ImagePath)
+    if ($extension -and $extension.ToLowerInvariant() -eq ".mp4") {
+        Show-VideoSplash -VideoPath $ImagePath -DurationSeconds $DurationSeconds -SplashTitle $SplashTitle
+        return
+    }
+
+    # --- Create the Splash Form ---
+    $splashForm = New-Object System.Windows.Forms.Form
+    $splashForm.Text = $SplashTitle
+    $splashForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+    $splashForm.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+    $splashForm.TopMost = $true
+    $splashForm.ShowInTaskbar = $false
+    $splashForm.ControlBox = $false
+    $splashForm.BackColor = [System.Drawing.Color]::Black
+    $splashForm.Opacity = 0.0
+
+    # Fixed size for the splash form (matches your original splash size)
+    $splashForm.Width = 1000
+    $splashForm.Height = 563
+
+    # --- Create Picture Box for the Image ---
+    $pictureBox = New-Object System.Windows.Forms.PictureBox
+    $pictureBox.Dock = [System.Windows.Forms.DockStyle]::Fill
+    $pictureBox.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::StretchImage
+
+    # --- Attempt to load the image and set it to the PictureBox ---
+    if (Test-Path $ImagePath -PathType Leaf) {
+        try {
+            $imageObject = [System.Drawing.Image]::FromFile($ImagePath)
+            $pictureBox.Image = $imageObject # Assign the loaded image to the picture box
+        } catch {
+            Write-Error "Show-ButtonSplash: Failed to load image from '$ImagePath': $($_.Exception.Message)"
+            $pictureBox.Image = $null # Clear image to prevent potential further errors
+            $pictureBox.BackColor = [System.Drawing.Color]::DarkRed # Keep visual indicator for failure
+        }
+    } else {
+        Write-Warning "Show-ButtonSplash: Image file not found at '$ImagePath'. Displaying blank splash."
+        $pictureBox.BackColor = [System.Drawing.Color]::DimGray # Keep visual indicator for missing file
+    }
+
+    # Add controls to the form regardless of image loading success
+    $splashForm.Controls.Add($pictureBox)
+
+    # Fade-in timer
+    $fadeInTimer = New-Object System.Windows.Forms.Timer
+    $fadeInTimer.Interval = 5
+    $fadeInTimer.Add_Tick({
+        if ($splashForm.Opacity -lt 1.0) {
+            $splashForm.Opacity += 0.05
+        } else {
+            $fadeInTimer.Stop()
+        }
+    })
+
+    # Close timer
+    $closeTimer = New-Object System.Windows.Forms.Timer
+    $closeTimer.Interval = $DurationSeconds * 1000 # Convert seconds to milliseconds
+
+    # Fade-out timer (called by closeTimer)
+    $fadeOutTimer = New-Object System.Windows.Forms.Timer
+    $fadeOutTimer.Interval = 50
+    $fadeOutTimer.Add_Tick({
+        if ($splashForm.Opacity -gt 0.0) {
+            $splashForm.Opacity -= 0.05
+        } else {
+            $fadeOutTimer.Stop()
+            $splashForm.Close() # Close the form after fading out
+        }
+    })
+
+    $closeTimer.Add_Tick({
+        $closeTimer.Stop()
+        $fadeOutTimer.Start() # Start fade-out when close timer elapses
+    })
+
+    # Show the splash form
+    $splashForm.Add_Load({
+        $splashForm.PerformLayout()
+
+        $fadeInTimer.Start()
+        $closeTimer.Start()
+    })
+
+    [void]$splashForm.ShowDialog()
+
+    # Dispose resources
+    if ($fadeInTimer) { $fadeInTimer.Dispose() }
+    if ($closeTimer) { $closeTimer.Dispose() }
+    if ($fadeOutTimer) { $fadeOutTimer.Dispose() }
+    if ($imageObject) { $imageObject.Dispose() }
+    if ($pictureBox) { $pictureBox.Dispose() }
+    if ($splashForm) { $splashForm.Dispose() }
+}
+# endregion
+
+# region Show-VideoSplash Function
+function Show-VideoSplash {
+    param (
+        [Parameter(Mandatory=$true)]
+        [string]$VideoPath,
+
+        [Parameter()]
+        [int]$DurationSeconds = 2,
+
+        [Parameter()]
+        [string]$SplashTitle = "Loading..."
+    )
+
+    if (-not (Test-Path $VideoPath -PathType Leaf)) {
+        Write-Warning "Show-VideoSplash: Video file not found at '$VideoPath'."
+        Start-Sleep -Milliseconds ($DurationSeconds * 1000)
+        return
+    }
+
+    try {
+        $window = New-Object System.Windows.Window
+        $window.Title = $SplashTitle
+        $window.WindowStyle = [System.Windows.WindowStyle]::None
+        $window.ResizeMode = [System.Windows.ResizeMode]::NoResize
+        $window.ShowInTaskbar = $false
+        $window.Topmost = $true
+        $window.Background = [System.Windows.Media.Brushes]::Black
+        $window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::CenterScreen
+        $window.Width = 1000
+        $window.Height = 563
+
+        $media = New-Object System.Windows.Controls.MediaElement
+        $media.LoadedBehavior = [System.Windows.Controls.MediaState]::Manual
+        $media.UnloadedBehavior = [System.Windows.Controls.MediaState]::Manual
+        $media.Stretch = [System.Windows.Media.Stretch]::Uniform
+        $media.Source = New-Object System.Uri($VideoPath)
+
+        $window.Content = $media
+
+        $timer = New-Object System.Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromSeconds($DurationSeconds)
+        $timer.Add_Tick({
+            $timer.Stop()
+            $window.Close()
+        })
+
+        $media.Add_MediaEnded({
+            if ($timer.IsEnabled) { $timer.Stop() }
+            $window.Close()
+        })
+
+        $window.Add_Loaded({
+            $media.Play()
+            $timer.Start()
+        })
+
+        $window.ShowDialog() | Out-Null
+    } catch {
+        Write-Error "Show-VideoSplash: Failed to play video '$VideoPath': $($_.Exception.Message)"
+        Start-Sleep -Milliseconds ($DurationSeconds * 1000)
+    }
+}
+# endregion
+
+# region Main Application Form
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "Stable Diffusion Launcher"
+$form.Size = New-Object System.Drawing.Size(790,300)
+$form.StartPosition = "CenterScreen"
+# $form.BackColor = [System.Drawing.Color]::FromArgb(40, 42, 54)  # #1a1b26
+$form.BackgroundImage = [System.Drawing.Image]::FromFile("S:\splashscreens\splash_bg_windows.png")
+$form.BackgroundImageLayout = "Stretch"   # or "Zoom" / "Center"
+$form.FormBorderStyle = 'FixedDialog'
+$form.MaximizeBox = $false
+$form.TopMost = $true # Keep the main form on top
+
+# Quote Label
+$quotes = @(
+    "LEAVE ME TF ALONE!"
+)
+$quote = Get-Random $quotes
+
+
+
+$label = New-Object System.Windows.Forms.Label
+$label.Text = $quote
+$label.ForeColor = [System.Drawing.Color]::FromArgb(0xf7, 0x76, 0x8e)  # #f7768e
+$label.Font = $headerFont
+$label.AutoSize = $true
+$label.Location = New-Object System.Drawing.Point(20,20)
+$form.Controls.Add($label)
+
+# endregion
+
+# region AnimateAndLaunch Function (MODIFIED - Hide main form immediately)
+$script:ShouldExitApplication = $false
+
+function AnimateAndLaunch {
+    param (
+        [string]$path,
+        [string]$cmd,
+        [string]$splashImagePath,
+        [int]$splashDuration = 2
+    )
+
+    # 1. Immediately hide the main launcher form.
+    # This makes it disappear instantly, before the splash or app launch.
+    $form.Hide()
+
+    # 2. Launch the external process FIRST, immediately and concurrently
+    if (-not (Test-Path $path)) {
+        [System.Windows.Forms.MessageBox]::Show("Path not found: $path", "Error", 'OK', 'Error')
+        $script:ShouldExitApplication = $true
+        $form.Close() # Close the (hidden) form to exit Application.Run()
+        return # Exit if path is invalid
+    }
+
+    Start-Process -WorkingDirectory $path "cmd.exe" "/k $cmd"
+
+    # 3. Show the specific splash screen. This is modal and will pause execution here
+    # until the splash screen finishes, but the background process is already running.
+    if ($null -ne $splashImagePath -and (Test-Path $splashImagePath -PathType Leaf)) {
+        Show-ButtonSplash -ImagePath $splashImagePath -DurationSeconds $splashDuration -SplashTitle "Launching..."
+    } else {
+        Write-Warning "No splash image. Application is launching without splash."
+        Start-Sleep -Milliseconds ($splashDuration * 1000) # Still pause for duration
+    }
+
+    # 4. After the splash finishes, signal to exit the main application
+    $script:ShouldExitApplication = $true
+    $form.Close() # Close the (still hidden) main launcher form, which terminates Application.Run()
+}
+# endregion
+
+# region New-LaunchButton Function (No changes needed here)
+function New-LaunchButton {
+    param(
+        [string]$text,
+        [int]$x,
+        [string]$colorHex,
+        [string]$path,
+        [string]$cmd,
+		[int]$y = 100,
+        [string]$splashImagePath = "",
+        [int]$splashDuration = 2
+    )
+    $btn = New-Object System.Windows.Forms.Button
+    $btn.Text = $text
+    $btn.Size = New-Object System.Drawing.Size(120,40)
+    $btn.Location = New-Object System.Drawing.Point($x, $y)
+    $btn.BackColor = [System.Drawing.ColorTranslator]::FromHtml($colorHex)
+    $btn.ForeColor = [System.Drawing.Color]::FromHtml("#ff0000")
+    $btn.Font = $headerFont
+
+    $btn.Add_Click({
+        AnimateAndLaunch $path $cmd $splashImagePath $splashDuration
+    }.GetNewClosure())
+
+    return $btn
+}
+# endregion
+
+# region Button Definitions
+$PSScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Definition
+
+#$button1 =
+$button1 = New-LaunchButton "Neo" 30 "#282a36" "S:\sd-webui-forge-neo" "webui-user.bat" 100 "$PSScriptRoot\forge_neo.mp4" 6
+#$button2 = New-LaunchButton "Forge" 180 "#282a36" "S:\stable-diffusion-webui-forge" "venv\Scripts\activate && webui-user.bat" 100 "$PSScriptRoot\forge_splash.gif" 8
+$button2 = New-LaunchButton "Classic" 180 "#282a36" "S:\sd-webui-forge-classic" "venv\Scripts\activate.bat && webui-user.bat" 100 "$PSScriptRoot\forgeclassic.mp4" 6
+$button3 = New-LaunchButton "DEV" 330 "#282a36" "S:\sd-webui-forge-dev" "webui-user.bat" 100 "$PSScriptRoot\forge.mp4" 8
+$button4 = New-LaunchButton "LLAMACPP SERVER" 480 "#282a36" "R:\Models" "select-model.bat" 100 "$PSScriptRoot\llamacpp.mp4" 3
+$button5 = New-LaunchButton "Image Server" 630 "#282a36" "S:\infinite-image-browsing" "venv\scripts\activate && python app.py --host 0.0.0.0 --port 7666 --sd_webui_config S:\sd-webui-forge-neo\config.json" 100 "$PSScriptRoot\imagebrowser.mp4" 12
+# Second row of buttons (Y=160)
+$button6 = New-LaunchButton "ComfyUI"   30  "#282a36" "S:\ComfyUI" "venv\scripts\activate.bat && python.exe main.py --port 6769" 160 "$PSScriptRoot\comfyui_splash.mp4" 15
+$button7 = New-LaunchButton "Kohya GUI"  180  "#282a36" "N:\kohya_ss" "gui-uv.bat" 160 "$PSScriptRoot\kohya_splash.gif" 10
+$button8 = New-LaunchButton "KoboldCpp"     330  "#282a36" "N:\LLMs" "koboldcpp.exe" 160 "$PSScriptRoot\kobold_splash.gif" 4
+$button9 = New-LaunchButton "SillyTavern"    480  "#282a36" "N:\SillyTavern" "updateandstart.bat" 160 "$PSScriptRoot\sillytavern_splash.gif" 4
+#$button10 = New-LaunchButton "Kohya GUI" 630 "#282a36" "N:\kohya_ss" "gui-uv.bat" 160 "$PSScriptRoot\kohya_splash.gif" 10
+$button10 = New-LaunchButton "Empty" 630
+
+$form.Controls.Add($button1)
+$form.Controls.Add($button2)
+$form.Controls.Add($button3)
+$form.Controls.Add($button4)
+$form.Controls.Add($button5)
+$form.Controls.Add($button6)
+$form.Controls.Add($button7)
+$form.Controls.Add($button8)
+$form.Controls.Add($button9)
+$form.Controls.Add($button10)
+# endregion
+
+# Show the main form and start the application message loop
+[void]$form.Show()
+[System.Windows.Forms.Application]::Run($form)
+
+# Cleanly exit after the Application.Run loop terminates
+if ($script:ShouldExitApplication) {
+    exit
+}

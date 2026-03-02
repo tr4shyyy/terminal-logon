@@ -1,0 +1,2 @@
+- improve weather screen daily forcast layout. (should be in one line only, not three)
+- and shell config file to add/remove shells to the shell menu
