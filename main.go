@@ -79,6 +79,8 @@ type model struct {
 	weather       *weatherData
 	weatherBusy   bool
 	particleFrame int
+	panelMotion   panelMotion
+	panelBackdrop lipgloss.Color
 	useFA         bool
 	faQuery       string
 }
@@ -144,6 +146,8 @@ func (m model) Init() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case panelMotionTick:
+		return m.advancePanelMotion(msg)
 	case particleTickMsg:
 		active := m.screen <= screenWeather
 		if active {
@@ -272,7 +276,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 		case "esc":
-			if m.screen == screenLauncher || m.screen == screenPrograms || m.screen == screenShells || m.screen == screenWeather || m.screen == screenTyping || m.screen == screenTypingResults {
+			if m.screen == screenWeather {
+				cmd := m.showHomeOrWeather(screenHome)
+				return m, cmd
+			}
+			if m.screen == screenLauncher || m.screen == screenPrograms || m.screen == screenShells || m.screen == screenTyping || m.screen == screenTypingResults {
 				m.screen = screenHome
 				m.status = homeStatus()
 				m.statusIsErr = false
@@ -534,6 +542,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m model) View() string {
+	return m.view(nil)
+}
+
+func (m model) view(capture *mainPanel) string {
 	theme := currentTheme()
 	muted := theme.cyan
 	panel := theme.panel
@@ -674,18 +686,26 @@ func (m model) View() string {
 		helpRows = append(helpRows, row)
 	}
 
-	info := lipgloss.JoinVertical(
-		lipgloss.Left,
-		titleStyle.Render("TERMINAL LOGON"),
-		labelStyle.Render("Host"),
-		valueStyle.Render(host),
-		"",
-		labelStyle.Render("Working directory"),
-		valueStyle.Render(cwd),
-		"",
-		labelStyle.Render("Time"),
-		valueStyle.Render(now),
-	)
+	info := lipgloss.JoinVertical(lipgloss.Left, labelStyle.Render("Time"), valueStyle.Render(now))
+	var homePanel mainPanel
+	if m.screen == screenWeather {
+		home := m
+		home.screen = screenHome
+		home.status = homeStatus()
+		home.view(&homePanel)
+	} else {
+		info = lipgloss.JoinVertical(
+			lipgloss.Left,
+			titleStyle.Render("TERMINAL LOGON"),
+			labelStyle.Render("Host"),
+			valueStyle.Render(host),
+			"",
+			labelStyle.Render("Working directory"),
+			valueStyle.Render(cwd),
+			"",
+			info,
+		)
+	}
 
 	if m.screen == screenHome || popupTitle != "" {
 		weatherSummary := renderCurrentWeather(m, labelStyle, valueStyle)
@@ -712,7 +732,6 @@ func (m model) View() string {
 		info = lipgloss.JoinVertical(
 			lipgloss.Left,
 			info,
-			"",
 			labelStyle.Render("Current"),
 			renderCurrentWeather(m, labelStyle, valueStyle),
 			"",
@@ -720,8 +739,7 @@ func (m model) View() string {
 			renderHourlyForecast(m, chipStyle, valueStyle),
 			"",
 			labelStyle.Render("Next 7 Days"),
-			renderDailyForecast(m, chipStyle, valueStyle),
-			"",
+			renderDailyForecast(m, chipStyle, valueStyle, homePanel.clearPanel.Dx()-cardStyle.GetHorizontalFrameSize()),
 			labelStyle.Render("Controls"),
 			strings.Join([]string{
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("J/K"), "  ", labelStyle.Render("Hourly"), "  ", valueStyle.Render("Scroll 12-hour view")),
@@ -733,13 +751,38 @@ func (m model) View() string {
 	}
 
 	cardWidth := max(lipgloss.Width(info), 48)
+	if m.screen == screenWeather {
+		cardWidth = homePanel.clearPanel.Dx() - cardStyle.GetHorizontalBorderSize()
+		cardStyle = cardStyle.Height(homePanel.clearPanel.Dy() - cardStyle.GetVerticalBorderSize())
+		lines := strings.Split(info, "\n")
+		for i, line := range lines {
+			lines[i] = ansi.Truncate(line, cardWidth-cardStyle.GetHorizontalPadding(), "…")
+		}
+		info = strings.Join(lines, "\n")
+	}
 	card := cardStyle.Width(cardWidth).Render(info)
 	commandLine := renderCommandLine(m, theme, titleAccent, lipgloss.Width(card))
-	content := lipgloss.JoinVertical(lipgloss.Center, card, "", commandLine)
+	spacer := ""
+	if m.screen == screenWeather {
+		rows := lipgloss.Height(homePanel.content) - lipgloss.Height(card) - lipgloss.Height(commandLine)
+		spacer = strings.Repeat("\n", max(0, rows-1))
+	}
+	content := lipgloss.JoinVertical(lipgloss.Center, card, spacer, commandLine)
 	cardWidth, cardHeight := lipgloss.Size(card)
 	left := (lipgloss.Width(content) - cardWidth + 1) / 2
 	clearPanel := image.Rect(left, 0, left+cardWidth, cardHeight)
-	content = renderGradientSurfaceWithClearPanel(theme, titleAccent, content, clearPanel, m.screen == screenWeather)
+	panelView := mainPanel{content: content, clearPanel: clearPanel, accent: titleAccent}
+	if m.screen == screenWeather {
+		panelView.weatherMix = 1
+	}
+	if capture != nil {
+		*capture = panelView
+		return ""
+	}
+	if !m.panelMotion.started.IsZero() && m.panelMotion.target == m.screen {
+		panelView = m.panelMotion.frame(panelView)
+	}
+	content = panelView.render(theme)
 	if popupTitle == "" {
 		return renderParticleBackground(m.width, m.height, theme, content, m.particleFrame)
 	}
@@ -763,7 +806,12 @@ func renderMenuPopup(m model, theme appTheme, accent lipgloss.Color, title, extr
 		help += "\n" + extraHelp
 	}
 	helpLines := strings.Split(help, "\n")
-	visibleCount := clamp(height-footerHeight-len(helpLines)-6, 1, max(1, len(rows)))
+	centerPicker := m.screen == screenPrograms && m.useFA
+	reservedHeight := footerHeight
+	if centerPicker {
+		reservedHeight += footerHeight
+	}
+	visibleCount := clamp(height-reservedHeight-len(helpLines)-6, 1, max(1, len(rows)))
 	start := clamp(selected-visibleCount+1, 0, max(0, len(rows)-visibleCount))
 	end := min(start+visibleCount, len(rows))
 
@@ -799,26 +847,8 @@ func renderMenuPopup(m model, theme appTheme, accent lipgloss.Color, title, extr
 		popup = lipgloss.NewStyle().Background(theme.panel).Render(strings.Join(compact, "\n"))
 	}
 
-	canvas := strings.Split(renderParticleBackground(width, height, theme, background, m.particleFrame), "\n")
-	if len(canvas) > height {
-		canvas = canvas[len(canvas)-height:]
-	}
-	left := max(0, (width-lipgloss.Width(popup))/2)
-	top := max(0, (height-footerHeight-lipgloss.Height(popup))/2)
-	for i, line := range strings.Split(popup, "\n") {
-		line = ansi.Truncate(line, width-left, "")
-		base := canvas[top+i]
-		prefix := ansi.Truncate(base, left, "")
-		gap := strings.Repeat(" ", left-lipgloss.Width(prefix))
-		suffix := ansi.Cut(base, left+lipgloss.Width(line), width)
-		// A wide glyph can straddle the edge of the popup.
-		suffixGap := max(0, min(width, lipgloss.Width(base))-left-lipgloss.Width(line)-lipgloss.Width(suffix))
-		canvas[top+i] = prefix + gap + line + strings.Repeat(" ", suffixGap) + suffix
-	}
-	for i, line := range canvas {
-		canvas[i] = ansi.Truncate(line, width, "")
-	}
-	return strings.Join(canvas, "\n")
+	canvas := renderParticleBackground(width, height, theme, background, m.particleFrame)
+	return compositeMenuPopup(canvas, popup, theme, width, height, footerHeight, centerPicker)
 }
 
 func fetchWeatherCmd() tea.Cmd {
@@ -866,7 +896,7 @@ func renderHourlyForecast(m model, chipStyle, valueStyle lipgloss.Style) string 
 	return strings.Join(rows, "\n")
 }
 
-func renderDailyForecast(m model, chipStyle, valueStyle lipgloss.Style) string {
+func renderDailyForecast(m model, chipStyle, valueStyle lipgloss.Style, width int) string {
 	if m.weatherBusy && m.weather == nil {
 		return valueStyle.Render("Loading daily forecast...")
 	}
@@ -885,12 +915,13 @@ func renderDailyForecast(m model, chipStyle, valueStyle lipgloss.Style) string {
 	var cards []string
 	start := clamp(m.dailyStart, 0, max(0, len(m.weather.Daily)-dailyWindowSize))
 	end := min(len(m.weather.Daily), start+dailyWindowSize)
+	cardWidth := width/(end-start) - cardStyle.GetHorizontalFrameSize()
 	for _, item := range m.weather.Daily[start:end] {
 		card := lipgloss.JoinVertical(
 			lipgloss.Left,
-			chipStyle.Render(item.DayLabel),
-			valueStyle.Render(fmt.Sprintf("%d/%d°%s", item.High, item.Low, m.weather.Scale)),
-			valueStyle.Render(item.Condition),
+			ansi.Truncate(chipStyle.Render(item.DayLabel), cardWidth, "…"),
+			valueStyle.Render(ansi.Truncate(fmt.Sprintf("%d/%d°%s", item.High, item.Low, m.weather.Scale), cardWidth, "…")),
+			valueStyle.Render(ansi.Truncate(item.Condition, cardWidth, "…")),
 		)
 		cards = append(cards, cardStyle.Render(card))
 	}
@@ -1159,10 +1190,7 @@ func (m *model) executeCommand(raw string) tea.Cmd {
 		m.statusIsErr = false
 		return nil
 	case "home":
-		m.screen = screenHome
-		m.status = homeStatus()
-		m.statusIsErr = false
-		return nil
+		return m.showHomeOrWeather(screenHome)
 	case "launcher", "launchers":
 		m.homeSelect = 1
 		return m.activateHomeSelection()
@@ -1367,11 +1395,7 @@ func (m *model) activateHomeSelection() tea.Cmd {
 		m.status = "Type the prompt. The 30 second timer starts on your first keystroke."
 		m.statusIsErr = false
 	case 5:
-		m.screen = screenWeather
-		m.status = "Weather outlook for the next 12 hours and 5 days. Press Esc to go back."
-		m.statusIsErr = false
-		m.hourlyStart = 0
-		m.dailyStart = 0
+		return m.showHomeOrWeather(screenWeather)
 	}
 
 	return nil
@@ -1428,12 +1452,13 @@ func runningInCodexTerminal() bool {
 }
 
 func main() {
-	options := []tea.ProgramOption{}
+	options := []tea.ProgramOption{tea.WithFPS(panelMotionFPS)}
 	if !runningInCodexTerminal() {
 		options = append(options, tea.WithAltScreen())
 	}
 
 	m := initialModel()
+	m.panelBackdrop = terminalPanelBackdrop()
 	if faProgramsAvailable() {
 		m.useFA = true
 		m.shortcuts[2].value = "Open the fuzzy app picker"

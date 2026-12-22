@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"strings"
 	"testing"
@@ -238,6 +239,85 @@ func TestMenuPopups(t *testing.T) {
 	}
 }
 
+func TestFuzzyAppPickerIsCentered(t *testing.T) {
+	m := initialModel()
+	m.width, m.height = 100, 35
+	m.screen, m.useFA = screenPrograms, true
+	m.programs = make([]programItem, 50)
+	for i := range m.programs {
+		m.programs[i].name = "Example App"
+	}
+	grid := cellbuf.NewBuffer(m.width, m.height)
+	cellbuf.SetContent(grid, m.View())
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	for y, line := range lines {
+		if !strings.Contains(line, "Programs · Apps >") {
+			continue
+		}
+		top := y - 1
+		for x := 0; x < m.width; x++ {
+			if grid.Cell(x, top).Rune != '╭' {
+				continue
+			}
+			for right := x + 1; right < m.width; right++ {
+				margin := m.width - 1 - right
+				if grid.Cell(right, top).Rune != '╮' || x < margin-1 || x > margin+1 {
+					continue
+				}
+				for bottom := y + 1; bottom < m.height; bottom++ {
+					if grid.Cell(x, bottom).Rune == '╰' && grid.Cell(right, bottom).Rune == '╯' {
+						if margin := m.height - 1 - bottom; top < margin-1 || top > margin+1 {
+							t.Fatalf("fuzzy picker vertical margins are %d and %d", top, margin)
+						}
+						return
+					}
+				}
+			}
+		}
+	}
+	t.Fatal("centered fuzzy picker outline is missing")
+}
+
+func TestPopupOutlineKeepsBackdropAndCastsSoftShadow(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+
+	theme := currentTheme()
+	const width, height, footer = 20, 12, 3
+	background := lipgloss.NewStyle().Background(theme.magenta).Render(strings.Repeat("x", width))
+	background = strings.TrimSuffix(strings.Repeat(background+"\n", height), "\n")
+	popup := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderBackground(theme.panel).Render(" Test ")
+	pw, ph := lipgloss.Size(popup)
+	left, top := (width-pw)/2, (height-footer-ph)/2
+	grid := cellbuf.NewBuffer(width, height)
+	cellbuf.SetContent(grid, compositeMenuPopup(background, popup, theme, width, height, footer, false))
+	base := cellbuf.NewBuffer(width, height)
+	cellbuf.SetContent(base, background)
+	for y := top; y < top+ph; y++ {
+		for x := left; x < left+pw; x++ {
+			if (x == left || x == left+pw-1 || y == top || y == top+ph-1) && grid.Cell(x, y).Style.Bg != base.Cell(x, y).Style.Bg {
+				t.Errorf("popup outline at (%d, %d) must show the original backdrop", x, y)
+			}
+		}
+	}
+	for _, p := range []image.Point{{X: left + pw, Y: top + 1}, {X: left + 2, Y: top + ph}} {
+		cell := grid.Cell(p.X, p.Y)
+		if cell.Rune != 'x' || cell.Style.Bg == nil || cell.Style.Bg == base.Cell(p.X, p.Y).Style.Bg {
+			t.Errorf("shadow at %v must dim the backdrop and keep its text", p)
+		}
+	}
+	near, _, _, _ := grid.Cell(left+pw, top+2).Style.Bg.RGBA()
+	far, _, _, _ := grid.Cell(left+pw+2, top+2).Style.Bg.RGBA()
+	clear, _, _, _ := base.Cell(left+pw, top+2).Style.Bg.RGBA()
+	if !(near < far && far < clear) {
+		t.Fatal("shadow must soften with distance from the popup")
+	}
+	if grid.Cell(left+2, height-footer).Style.Bg != base.Cell(left+2, height-footer).Style.Bg {
+		t.Fatal("shadow must stay above the footer")
+	}
+}
+
 func TestLauncherPopupFitsShortTerminal(t *testing.T) {
 	m := initialModel()
 	m.width, m.height = 42, 12
@@ -285,6 +365,133 @@ func TestGradientFrameFillsEdgesAndPadding(t *testing.T) {
 	}
 }
 
+func TestPanelFadeBlendsForegroundAndBackground(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+
+	theme := currentTheme()
+	badge := "\x1b[38;2;249;249;249;48;2;43;228;145mW\x1b[0m"
+	grid := cellbuf.NewBuffer(2, 1)
+	cellbuf.SetContent(grid, fadePanelContent([]string{badge + " "}, 2, image.Rectangle{}, 0.5, theme))
+	foreground, background := grid.Cell(0, 0).Style.Fg, grid.Cell(0, 0).Style.Bg
+	wantFG := color.RGBA{R: 137, G: 136, B: 143, A: 255}
+	wantBG := color.RGBA{R: 34, G: 126, B: 91, A: 255}
+	if foreground == nil || background == nil || color.RGBAModel.Convert(foreground) != wantFG || color.RGBAModel.Convert(background) != wantBG {
+		t.Errorf("unexpected faded badge colors: foreground %v, background %v", foreground, background)
+	}
+	if grid.Cell(1, 0).Style.Bg != nil {
+		t.Fatal("fading must preserve transparent cells")
+	}
+	for _, phase := range []struct {
+		opacity float64
+		visible int
+	}{
+		{0.18, 16},
+		{0.09, 8},
+		{0.045, 4},
+		{0, 0},
+	} {
+		rows := []string{"WWWW", "WWWW", "WWWW", "WWWW"}
+		faded := fadePanelContent(rows, 4, image.Rectangle{}, phase.opacity, theme)
+		if got := strings.Count(ansi.Strip(faded), "W"); got != phase.visible {
+			t.Errorf("opacity %v leaves %d cells visible, want %d", phase.opacity, got, phase.visible)
+		}
+	}
+}
+
+func TestWeatherPanelMorphAndReverse(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+
+	m := initialModel()
+	m.width, m.height = 160, 60
+	m.homeSelect = 5
+	m.weather = &weatherData{
+		Hourly: make([]hourlyForecast, hourlyWindowSize+1),
+		Daily:  make([]dailyForecast, dailyWindowSize+1),
+	}
+	for i := range m.weather.Daily {
+		m.weather.Daily[i] = dailyForecast{DayLabel: "Wednesday", High: 43, Low: 32, Condition: "Light freezing rain"}
+	}
+	var homePanel mainPanel
+	m.view(&homePanel)
+	homeWidth, homeHeight := lipgloss.Size(homePanel.content)
+	home := m.View()
+	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(model)
+	if cmd == nil || m.screen != screenWeather || m.View() != home {
+		t.Fatal("Weather must start animating from the Home frame")
+	}
+	started := m.panelMotion.started
+	next, cmd = m.Update(panelMotionTick{started: started, now: started.Add(panelMotionDuration / 2)})
+	m = next.(model)
+	var weather mainPanel
+	m.view(&weather)
+	mid := m.panelMotion.frame(weather)
+	if w, h := lipgloss.Size(weather.content); w != homeWidth || h != homeHeight {
+		t.Fatalf("Weather panel is %dx%d, want Home's %dx%d", w, h, homeWidth, homeHeight)
+	}
+	if w, h := lipgloss.Size(mid.content); w != homeWidth || h != homeHeight {
+		t.Fatalf("transition panel is %dx%d, want Home's %dx%d", w, h, homeWidth, homeHeight)
+	}
+	if plain := ansi.Strip(weather.content); strings.Contains(plain, "TERMINAL LOGON") || strings.Contains(plain, "Working directory") || !strings.Contains(plain, "Return to start page") {
+		t.Fatal("Weather should omit the Home header and fit its controls")
+	}
+	if cmd == nil || mid.weatherMix != 0.5 || m.View() == home {
+		t.Fatal("midpoint must show an intermediate frame and gradient")
+	}
+	for _, progress := range []float64{0.25, 0.45, 0.50, 0.55, 0.75} {
+		motion := m.panelMotion
+		motion.progress = progress
+		frame := motion.frame(weather)
+		if progress >= 0.45 && progress <= 0.55 && strings.Trim(ansi.Strip(frame.content), " \n╭╮╰╯─│") != "" {
+			t.Errorf("panel content must be fully hidden at progress %v", progress)
+		}
+		grid := cellbuf.NewBuffer(homeWidth, homeHeight)
+		cellbuf.SetContent(grid, frame.content)
+		outline := frame.clearPanel
+		corner := grid.Cell(outline.Min.X, outline.Min.Y)
+		base := cellbuf.NewBuffer(homeWidth, homeHeight)
+		cellbuf.SetContent(base, homePanel.content)
+		want := base.Cell(homePanel.clearPanel.Min.X, homePanel.clearPanel.Min.Y)
+		if corner.Rune != '╭' || corner.Style.Fg == nil || corner.Style.Fg != want.Style.Fg {
+			t.Errorf("inner outline must keep its original color at progress %v", progress)
+		}
+	}
+	for _, phase := range []struct {
+		progress float64
+		label    string
+	}{
+		{0.25, "Shortcuts"},
+		{0.75, "Next 12 Hours"},
+	} {
+		motion := m.panelMotion
+		motion.progress = phase.progress
+		if !strings.Contains(ansi.Strip(motion.frame(weather).content), phase.label) {
+			t.Errorf("expected %q during the fade at progress %v", phase.label, phase.progress)
+		}
+	}
+	next, _ = m.Update(panelMotionTick{started: started, now: started.Add(panelMotionDuration)})
+	m = next.(model)
+	if !m.panelMotion.started.IsZero() || !strings.Contains(m.View(), "Next 12 Hours") {
+		t.Fatal("forward transition must settle on Weather")
+	}
+	weatherView := m.View()
+	next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(model)
+	if cmd == nil || m.screen != screenHome || m.View() != weatherView {
+		t.Fatal("Escape must start animating from the Weather frame")
+	}
+	started = m.panelMotion.started
+	next, _ = m.Update(panelMotionTick{started: started, now: started.Add(panelMotionDuration)})
+	m = next.(model)
+	if !m.panelMotion.started.IsZero() || m.View() != home {
+		t.Fatal("reverse transition must restore the Home frame and selection")
+	}
+}
+
 func TestWeatherContentBackgroundIsTransparent(t *testing.T) {
 	previous := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -313,7 +520,7 @@ func TestWeatherContentBackgroundIsTransparent(t *testing.T) {
 			t.Errorf("weather gradient corner at (%d, %d) must be %s", corner.x, corner.y, corner.color)
 		}
 	}
-	for _, label := range []string{"TERMINAL LOGON", "Next 12 Hours", "Next 7 Days"} {
+	for _, label := range []string{"Time", "Next 12 Hours", "Next 7 Days"} {
 		found := false
 		for y, line := range strings.Split(ansi.Strip(frame), "\n") {
 			index := strings.Index(line, label)
@@ -322,13 +529,7 @@ func TestWeatherContentBackgroundIsTransparent(t *testing.T) {
 			}
 			found = true
 			x := ansi.StringWidth(line[:index])
-			var want color.Color
-			if label == "TERMINAL LOGON" {
-				sample := cellbuf.NewBuffer(1, 1)
-				cellbuf.SetContent(sample, lipgloss.NewStyle().Background(currentTheme().yellow).Render("X"))
-				want = sample.Cell(0, 0).Style.Bg
-			}
-			if grid.Cell(x, y).Style.Bg != want {
+			if grid.Cell(x, y).Style.Bg != nil {
 				t.Errorf("unexpected weather background behind %q", label)
 			}
 			break

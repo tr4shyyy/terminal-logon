@@ -89,10 +89,10 @@ func renderRetroScene(theme appTheme, width int, accent lipgloss.Color, content 
 }
 
 func renderGradientSurface(theme appTheme, accent lipgloss.Color, content string) string {
-	return renderGradientSurfaceWithClearPanel(theme, accent, content, image.Rectangle{}, false)
+	return renderGradientSurfaceWithClearPanel(theme, accent, content, image.Rectangle{}, 0)
 }
 
-func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, content string, clearPanel image.Rectangle, weatherGradient bool) string {
+func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, content string, clearPanel image.Rectangle, weatherMix float64) string {
 	diagonal := !clearPanel.Empty()
 	frameStyle := lipgloss.NewStyle().
 		Width(max(1, lipgloss.Width(content))+4).
@@ -114,10 +114,8 @@ func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, 
 	end := blendColor(theme.panel, theme.blue, 0.32)
 	steps := height - 1
 	if diagonal {
-		start, end = "#C6357E", "#061D4E"
-		if weatherGradient {
-			start, end = theme.magenta, theme.red
-		}
+		start = blendColor("#C6357E", theme.magenta, weatherMix)
+		end = blendColor("#061D4E", theme.red, weatherMix)
 		// Terminal cells are roughly twice as tall as they are wide.
 		steps = width - 3 + 2*(height-3)
 	}
@@ -136,11 +134,8 @@ func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, 
 				filled := *cell
 				step := y
 				if diagonal {
-					column := x - 1
-					if weatherGradient {
-						column = width - 2 - x
-					}
-					step = column + 2*(y-1)
+					column := float64(x-1)*(1-weatherMix) + float64(width-2-x)*weatherMix
+					step = int(column+0.5) + 2*(y-1)
 				}
 				filled.Style.Bg = palette[step]
 				buffer.SetCell(x, y, &filled)

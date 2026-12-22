@@ -1,0 +1,10 @@
+{
+  "score": 94,
+  "threshold_pass": true,
+  "verdict": "pass",
+  "category_match": true,
+  "differences": ["The complete outline shows the original backdrop, and the right and bottom shadow edges darken gradually."],
+  "suggestions": [],
+  "reasoning": "The rasterized frame clears the four isolated corner notches from the reported screenshot. The shadow retains the gradient and text beneath it at progressively lighter strengths.",
+  "next_actions": []
+}
