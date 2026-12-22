@@ -1,0 +1,16 @@
+{"timestamp":"2026-12-22T01:40:24.026Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b68-20e5-7193-8ec0-f37c38e56cf5","thread_id":"01a29b68-20bc-7f73-9e37-203c8c59a852","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:40:24.153Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T01:41:59.429Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b68-1ef7-76b1-aaf8-64117c5ce57f","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:41:59.555Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T01:50:29.933Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b70-6f77-7b63-b62b-d4f9c64dc674","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:50:30.070Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T01:53:05.404Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b73-0465-7aa2-b010-ce83ba836273","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:53:05.517Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T01:56:14.388Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b75-c900-7991-a333-14be1f2d4926","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:56:14.502Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T01:59:32.873Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b79-09a0-7180-9c58-9d905b2217c0","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T01:59:33.010Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T02:01:26.706Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b7a-c528-7ca2-aca1-7c9b0bc6dda1","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T02:01:27.049Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}
+{"timestamp":"2026-12-22T02:03:42.490Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"01a29b7d-6f81-79e0-a47a-87547b3511d0","thread_id":"01a29b66-8ffa-7730-a647-1ff240a422c0","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-12-22T02:03:42.640Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}

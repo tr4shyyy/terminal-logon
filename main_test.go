@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
@@ -284,6 +285,60 @@ func TestGradientFrameFillsEdgesAndPadding(t *testing.T) {
 	}
 }
 
+func TestWeatherContentBackgroundIsTransparent(t *testing.T) {
+	previous := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
+
+	m := initialModel()
+	m.screen = screenWeather
+	frame := m.View()
+	width, height := lipgloss.Size(frame)
+	grid := cellbuf.NewBuffer(width, height)
+	cellbuf.SetContent(grid, frame)
+
+	if grid.Cell(width/2, 0).Style.Bg != nil || grid.Cell(width/2, 1).Style.Bg == nil {
+		t.Fatal("weather gradient strip must sit inside the frame border")
+	}
+	for _, corner := range []struct {
+		x, y  int
+		color lipgloss.Color
+	}{
+		{width - 2, 1, "#CF8EF4"},
+		{1, height - 2, "#FA5AA4"},
+	} {
+		sample := cellbuf.NewBuffer(1, 1)
+		cellbuf.SetContent(sample, lipgloss.NewStyle().Background(corner.color).Render("X"))
+		if grid.Cell(corner.x, corner.y).Style.Bg != sample.Cell(0, 0).Style.Bg {
+			t.Errorf("weather gradient corner at (%d, %d) must be %s", corner.x, corner.y, corner.color)
+		}
+	}
+	for _, label := range []string{"TERMINAL LOGON", "Next 12 Hours", "Next 7 Days"} {
+		found := false
+		for y, line := range strings.Split(ansi.Strip(frame), "\n") {
+			index := strings.Index(line, label)
+			if index < 0 {
+				continue
+			}
+			found = true
+			x := ansi.StringWidth(line[:index])
+			var want color.Color
+			if label == "TERMINAL LOGON" {
+				sample := cellbuf.NewBuffer(1, 1)
+				cellbuf.SetContent(sample, lipgloss.NewStyle().Background(currentTheme().yellow).Render("X"))
+				want = sample.Cell(0, 0).Style.Bg
+			}
+			if grid.Cell(x, y).Style.Bg != want {
+				t.Errorf("unexpected weather background behind %q", label)
+			}
+			break
+		}
+		if !found {
+			t.Errorf("weather label %q is missing", label)
+		}
+	}
+}
+
 func TestHomeShortcutBackgroundIsTransparent(t *testing.T) {
 	previous := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -299,8 +354,40 @@ func TestHomeShortcutBackgroundIsTransparent(t *testing.T) {
 	if grid.Cell(width/2, 0).Style.Bg != nil || grid.Cell(width/2, 1).Style.Bg == nil {
 		t.Fatal("top gradient strip must sit inside the outer frame border")
 	}
+	for _, corner := range []struct {
+		x, y  int
+		color lipgloss.Color
+	}{
+		{1, 1, "#C6357E"},
+		{width - 2, height - 2, "#061D4E"},
+	} {
+		sample := cellbuf.NewBuffer(1, 1)
+		cellbuf.SetContent(sample, lipgloss.NewStyle().Background(corner.color).Render("x"))
+		if grid.Cell(corner.x, corner.y).Style.Bg != sample.Cell(0, 0).Style.Bg {
+			t.Errorf("gradient corner at (%d, %d) must be %s", corner.x, corner.y, corner.color)
+		}
+	}
+	if grid.Cell(1, 1).Style.Bg == grid.Cell(width-2, 1).Style.Bg {
+		t.Fatal("top gradient strip must vary horizontally")
+	}
 
 	lines := strings.Split(ansi.Strip(frame), "\n")
+	titleBackground := cellbuf.NewBuffer(1, 1)
+	cellbuf.SetContent(titleBackground, lipgloss.NewStyle().Background(lipgloss.Color("#2BE491")).Render("X"))
+	titleFound := false
+	for y, line := range lines {
+		if index := strings.Index(line, "TERMINAL LOGON"); index >= 0 {
+			titleFound = true
+			x := ansi.StringWidth(line[:index])
+			if grid.Cell(x, y).Style.Bg != titleBackground.Cell(0, 0).Style.Bg {
+				t.Error("home title background must be #2BE491")
+			}
+			break
+		}
+	}
+	if !titleFound {
+		t.Fatal("home title is missing")
+	}
 	for i, shortcut := range m.shortcuts {
 		text := shortcut.label + "  " + shortcut.value
 		found := false

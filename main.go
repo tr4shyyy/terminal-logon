@@ -613,13 +613,15 @@ func (m model) View() string {
 	}
 
 	titleAccent := theme.magenta
+	titleBackground := theme.green
 	if m.screen == screenWeather {
 		titleAccent = theme.yellow
+		titleBackground = titleAccent
 	}
 
 	titleStyle := lipgloss.NewStyle().
 		Foreground(theme.background).
-		Background(titleAccent).
+		Background(titleBackground).
 		Padding(0, 1).
 		Bold(true)
 
@@ -734,13 +736,10 @@ func (m model) View() string {
 	card := cardStyle.Width(cardWidth).Render(info)
 	commandLine := renderCommandLine(m, theme, titleAccent, lipgloss.Width(card))
 	content := lipgloss.JoinVertical(lipgloss.Center, card, "", commandLine)
-	var clearPanel image.Rectangle
-	if m.screen != screenWeather {
-		cardWidth, cardHeight := lipgloss.Size(card)
-		left := (lipgloss.Width(content) - cardWidth + 1) / 2
-		clearPanel = image.Rect(left, 0, left+cardWidth, cardHeight)
-	}
-	content = renderGradientSurfaceWithClearPanel(theme, titleAccent, content, clearPanel)
+	cardWidth, cardHeight := lipgloss.Size(card)
+	left := (lipgloss.Width(content) - cardWidth + 1) / 2
+	clearPanel := image.Rect(left, 0, left+cardWidth, cardHeight)
+	content = renderGradientSurfaceWithClearPanel(theme, titleAccent, content, clearPanel, m.screen == screenWeather)
 	if popupTitle == "" {
 		return renderParticleBackground(m.width, m.height, theme, content, m.particleFrame)
 	}

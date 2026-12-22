@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -88,16 +89,17 @@ func renderRetroScene(theme appTheme, width int, accent lipgloss.Color, content 
 }
 
 func renderGradientSurface(theme appTheme, accent lipgloss.Color, content string) string {
-	return renderGradientSurfaceWithClearPanel(theme, accent, content, image.Rectangle{})
+	return renderGradientSurfaceWithClearPanel(theme, accent, content, image.Rectangle{}, false)
 }
 
-func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, content string, clearPanel image.Rectangle) string {
+func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, content string, clearPanel image.Rectangle, weatherGradient bool) string {
+	diagonal := !clearPanel.Empty()
 	frameStyle := lipgloss.NewStyle().
 		Width(max(1, lipgloss.Width(content))+4).
 		Padding(0, 2).
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(accent)
-	if !clearPanel.Empty() {
+	if diagonal {
 		frameStyle = frameStyle.PaddingTop(1)
 	}
 	frame := frameStyle.Render(content)
@@ -110,17 +112,37 @@ func renderGradientSurfaceWithClearPanel(theme appTheme, accent lipgloss.Color, 
 	rows := make([]string, height)
 	start := blendColor(theme.panel, accent, 0.20)
 	end := blendColor(theme.panel, theme.blue, 0.32)
-	for y := range rows {
-		background := blendColor(start, end, float64(y)/float64(max(1, height-1)))
+	steps := height - 1
+	if diagonal {
+		start, end = "#C6357E", "#061D4E"
+		if weatherGradient {
+			start, end = theme.magenta, theme.red
+		}
+		// Terminal cells are roughly twice as tall as they are wide.
+		steps = width - 3 + 2*(height-3)
+	}
+	palette := make([]color.Color, steps+1)
+	for step := range palette {
+		background := blendColor(start, end, float64(step)/float64(max(1, steps)))
 		cellbuf.SetContent(colorSample, lipgloss.NewStyle().Background(background).Render("x"))
-		rowColor := colorSample.Cell(0, 0).Style.Bg
+		palette[step] = colorSample.Cell(0, 0).Style.Bg
+	}
+	for y := range rows {
 		// The rounded border glyphs sit in the middle of their cells.
 		// Coloring those cells would also paint outside the outline.
 		for x := 1; y > 0 && y < height-1 && x < width-1; x++ {
 			cell := buffer.Cell(x, y)
 			if cell.Width > 0 && cell.Style.Bg == nil && !image.Pt(x, y).In(clearPanel) {
 				filled := *cell
-				filled.Style.Bg = rowColor
+				step := y
+				if diagonal {
+					column := x - 1
+					if weatherGradient {
+						column = width - 2 - x
+					}
+					step = column + 2*(y-1)
+				}
+				filled.Style.Bg = palette[step]
 				buffer.SetCell(x, y, &filled)
 			}
 		}
