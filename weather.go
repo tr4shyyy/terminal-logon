@@ -65,22 +65,25 @@ func fetchWeatherData() (*weatherData, error) {
 		return nil, err
 	}
 
-	url := fmt.Sprintf(
-		"https://api.openweathermap.org/data/2.5/forecast?lat=%.4f&lon=%.4f&units=metric&appid=%s",
+	endpoint := fmt.Sprintf(
+		"https://api.openweathermap.org/data/2.5/forecast?lat=%.4f&lon=%.4f&units=metric",
 		weatherLatitude,
 		weatherLongitude,
-		apiKey,
 	)
 
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, fmt.Errorf("weather request failed: %w", err)
 	}
+	query := req.URL.Query()
+	query.Set("appid", apiKey)
+	req.URL.RawQuery = query.Encode()
 
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("weather fetch failed: %w", err)
+		// HTTP client errors can include the full URL, including appid.
+		return nil, fmt.Errorf("weather fetch failed (timeout: %t)", os.IsTimeout(err))
 	}
 	defer resp.Body.Close()
 

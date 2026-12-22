@@ -1,5 +1,22 @@
+# Local credentials
 .env
-.env.local
-.gocache/
+.env.*
+!.env.example
+.webui_secret_key
+*.key
+*.p12
+*.pfx
+
+# Build output and local Go caches
+/bin/
+*.exe
+*.exe~
+/.gocache/
+/.gopath/
+
+# Local application and tool state
+/typing-profile.json
+/.omx/
+/.crush/
 monkeytype/
 AGENTS.md
