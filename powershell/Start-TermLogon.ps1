@@ -24,18 +24,35 @@ if ($null -eq $Host.UI -or $null -eq $Host.UI.RawUI) {
     return
 }
 
-if (Test-Path $binaryPath) {
-    $env:TERM_LOGON_HOME = $workspaceRoot
-    & $binaryPath
-    return
+$catalog = Get-Command Get-FzfLaunchEntries -CommandType Function -ErrorAction SilentlyContinue
+$launch = Get-Command Invoke-FzfLaunchTarget -CommandType Function -ErrorAction SilentlyContinue
+$variables = @('TERM_LOGON_FA_CATALOG', 'TERM_LOGON_FA_LAUNCH', 'TERM_LOGON_FA_POWERSHELL')
+$previous = @{}
+foreach ($name in $variables) {
+    $previous[$name] = [Environment]::GetEnvironmentVariable($name)
+    [Environment]::SetEnvironmentVariable($name, $null)
 }
 
-if ($null -ne $goExe) {
-    Push-Location $workspaceRoot
-    try {
+try {
+    if ((Get-Alias fa -ErrorAction SilentlyContinue) -and $catalog -and $launch) {
+        $env:TERM_LOGON_FA_CATALOG = $catalog.Definition
+        $env:TERM_LOGON_FA_LAUNCH = $launch.Definition
+        $env:TERM_LOGON_FA_POWERSHELL = (Get-Process -Id $PID).Path
+    }
+    if (Test-Path $binaryPath) {
         $env:TERM_LOGON_HOME = $workspaceRoot
-        & $goExe.Source run .
-    } finally {
-        Pop-Location
+        & $binaryPath
+    } elseif ($null -ne $goExe) {
+        Push-Location $workspaceRoot
+        try {
+            $env:TERM_LOGON_HOME = $workspaceRoot
+            & $goExe.Source run .
+        } finally {
+            Pop-Location
+        }
+    }
+} finally {
+    foreach ($name in $variables) {
+        [Environment]::SetEnvironmentVariable($name, $previous[$name])
     }
 }

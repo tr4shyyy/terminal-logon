@@ -318,21 +318,22 @@ func typingStatus(s typingSession) string {
 		return "Type the prompt. The 30 second timer starts on your first keystroke."
 	}
 	if s.completed && s.timedOut {
-		return fmt.Sprintf("Time up. %d WPM, raw %d, %d%% accuracy. Use Left/Right and Enter to choose restart or back.", s.wpm(s.finishedAt), s.rawWPM(s.finishedAt), s.accuracy())
+		return fmt.Sprintf("Time up. %d WPM, raw %d, %d%% accuracy. Use h/l and Enter to choose restart or back.", s.wpm(s.finishedAt), s.rawWPM(s.finishedAt), s.accuracy())
 	}
 	if s.completed {
-		return fmt.Sprintf("Test complete. %d WPM, raw %d, %d%% accuracy. Use Left/Right and Enter to choose restart or back.", s.wpm(s.finishedAt), s.rawWPM(s.finishedAt), s.accuracy())
+		return fmt.Sprintf("Test complete. %d WPM, raw %d, %d%% accuracy. Use h/l and Enter to choose restart or back.", s.wpm(s.finishedAt), s.rawWPM(s.finishedAt), s.accuracy())
 	}
 	return fmt.Sprintf("%s complete. %d%% accuracy so far.", s.progress(), s.accuracy())
 }
 
 func renderTypingPrompt(s typingSession, chipStyle, valueStyle lipgloss.Style) string {
+	theme := currentTheme()
 	prompt := []rune(s.prompt)
 	typed := s.typed
 
-	correctStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#E5E7EB"))
-	errorStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#FCA5A5")).Underline(true)
-	currentStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#F97316")).Underline(true).Bold(true)
+	correctStyle := lipgloss.NewStyle().Foreground(theme.bright)
+	errorStyle := lipgloss.NewStyle().Foreground(theme.red).Underline(true)
+	currentStyle := lipgloss.NewStyle().Foreground(theme.green).Underline(true).Bold(true)
 	pendingStyle := valueStyle
 
 	parts := make([]string, 0, len(prompt)+1)
@@ -460,6 +461,7 @@ func renderTypingView(
 	titleStyle, cardStyle, chipStyle, labelStyle, valueStyle,
 	listItemStyle, selectedItemStyle, actionNameStyle, statusStyle lipgloss.Style,
 ) string {
+	theme := currentTheme()
 	if m.typing == nil {
 		m.typing = newTypingSession(m.now)
 	}
@@ -468,56 +470,57 @@ func renderTypingView(
 	textWidth := clamp(stageWidth-4, 40, 92)
 
 	summaryCardStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("#F97316")).
-		Foreground(lipgloss.Color("#111827")).
+		Background(theme.green).
+		Foreground(theme.background).
 		Width(stageWidth).
 		Padding(0, 2).
 		Bold(true)
 
 	typingStageStyle := lipgloss.NewStyle().
+		Background(theme.background).
+		Border(lipgloss.NormalBorder()).
+		BorderForeground(theme.blue).
 		Width(stageWidth).
-		Padding(1, 0)
+		Padding(1, 2)
 
 	promptLineStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#E5E7EB")).
+		Foreground(theme.bright).
 		Bold(true)
 
 	correctStyle := promptLineStyle
 	errorStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#FCA5A5")).
+		Foreground(theme.red).
 		Bold(true)
 
 	currentStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#111827")).
-		Background(lipgloss.Color("#F97316")).
+		Foreground(theme.background).
+		Background(theme.green).
 		Bold(true)
 
 	pendingStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#64748B")).
+		Foreground(theme.panelAlt).
 		Bold(true)
 
 	typedLabelStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#64748B")).
+		Foreground(theme.blue).
 		Bold(true).
 		Width(textWidth)
 
 	typedTextStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#E5E7EB")).
+		Foreground(theme.bright).
 		Bold(true).
 		Width(textWidth)
 
 	metaStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#111827"))
+		Foreground(theme.background)
 
 	auxCardStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("#111827")).
-		Foreground(lipgloss.Color("#94A3B8")).
+		Background(theme.panel).
+		Foreground(theme.foreground).
 		Width(stageWidth).
-		Padding(1, 2)
-
-	statusInlineStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("#94A3B8")).
-		Width(stageWidth)
+		Padding(1, 2).
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(theme.blue)
 
 	typedValue := "start typing to begin"
 	if len(m.typing.typed) > 0 {
@@ -575,7 +578,7 @@ func renderTypingView(
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Type"), "  ", labelStyle.Render("Input"), "  ", valueStyle.Render("Keep typing; letters no longer trigger commands")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Backspace"), "  ", labelStyle.Render("Correct"), "  ", valueStyle.Render("Fix the line, but mistakes still count in accuracy")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Alt+Enter"), "  ", labelStyle.Render("New Test"), "  ", valueStyle.Render("Start over with a fresh set of words")),
-				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Left/Right"), "  ", labelStyle.Render("Actions"), "  ", valueStyle.Render("Choose restart or back")),
+				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("H/L"), "  ", labelStyle.Render("Actions"), "  ", valueStyle.Render("Choose restart or back")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Enter"), "  ", labelStyle.Render("Activate"), "  ", valueStyle.Render("Run the selected action")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Esc"), "  ", labelStyle.Render("Back"), "  ", valueStyle.Render("Return to start page")),
 			}, "\n"),
@@ -588,7 +591,7 @@ func renderTypingView(
 		" ",
 		promptPanel,
 		"",
-		statusInlineStyle.Render(m.status),
+		renderCommandLine(m, theme, theme.green, stageWidth),
 	}
 
 	if m.typingDetails || m.typing.completed {
@@ -596,6 +599,7 @@ func renderTypingView(
 	}
 
 	content := lipgloss.JoinVertical(lipgloss.Center, contentParts...)
+	content = renderGradientSurface(theme, theme.green, content)
 
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }
@@ -615,6 +619,7 @@ func renderTypingResultsView(
 	titleStyle, cardStyle, chipStyle, labelStyle, valueStyle,
 	listItemStyle, selectedItemStyle, actionNameStyle, statusStyle lipgloss.Style,
 ) string {
+	theme := currentTheme()
 	if m.typing == nil {
 		m.typing = newTypingSession(m.now)
 	}
@@ -622,19 +627,19 @@ func renderTypingResultsView(
 	stageWidth := clamp(m.width-8, 52, 96)
 
 	summaryCardStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("#F97316")).
-		Foreground(lipgloss.Color("#111827")).
+		Background(theme.green).
+		Foreground(theme.background).
 		Width(stageWidth).
 		Padding(1, 2).
 		Bold(true)
 
 	resultsCardStyle := lipgloss.NewStyle().
-		Background(lipgloss.Color("#111827")).
-		Foreground(lipgloss.Color("#E5E7EB")).
+		Background(theme.panel).
+		Foreground(theme.foreground).
 		Width(stageWidth).
 		Padding(1, 2).
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#F97316"))
+		BorderForeground(theme.blue)
 
 	var actionRows []string
 	for i, action := range typingActions {
@@ -662,7 +667,7 @@ func renderTypingResultsView(
 			labelStyle.Render("Controls"),
 			strings.Join([]string{
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Alt+Enter"), "  ", labelStyle.Render("New Test"), "  ", valueStyle.Render("Load a fresh set of words")),
-				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Left/Right"), "  ", labelStyle.Render("Actions"), "  ", valueStyle.Render("Choose restart or back")),
+				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("H/L"), "  ", labelStyle.Render("Actions"), "  ", valueStyle.Render("Choose restart or back")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Enter"), "  ", labelStyle.Render("Activate"), "  ", valueStyle.Render("Run the selected action")),
 				lipgloss.JoinHorizontal(lipgloss.Top, chipStyle.Render("Esc"), "  ", labelStyle.Render("Back"), "  ", valueStyle.Render("Return to start page")),
 			}, "\n"),
@@ -673,10 +678,11 @@ func renderTypingResultsView(
 		lipgloss.Center,
 		summaryCardStyle.Render(summary),
 		"",
-		statusStyle.Width(stageWidth).Render(m.status),
+		renderCommandLine(m, theme, theme.green, stageWidth),
 		"",
 		resultsCard,
 	)
+	content = renderGradientSurface(theme, theme.green, content)
 
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content)
 }

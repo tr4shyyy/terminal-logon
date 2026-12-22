@@ -1,0 +1,163 @@
+{
+  "programs": [
+    {
+      "name": "Window.Resize.Script",
+      "description": "Start window resize script",
+      "path": "C:\\Users\\tr4shy\\scripts\\AutoHotkey\\window-resize.exe",
+      "args": [],
+      "runAsAdmin": true
+    },
+    {
+      "name": "Click+Alt Window Drag",
+      "description": "Click+Alt drag script",
+      "path": "C:\\Users\\tr4shy\\scripts\\AutoHotkey\\click-drag.exe",
+      "args": [],
+      "runAsAdmin": true
+    },
+    {
+      "name": "VALORANT",
+      "description": "Launch via Riot Client",
+      "path": "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
+      "args": ["--launch-product=valorant", "--launch-patchline=live"]
+    },
+    {
+      "name": "Discord",
+      "description": "Chat client",
+      "path": "C:\\Users\\tr4shy\\AppData\\Local\\Discord\\Update.exe",
+      "args": ["--processStart", "Discord.exe"]
+    },
+    {
+      "name": "Prism Launcher",
+      "description": "Minecraft launcher",
+      "path": "C:\\Users\\tr4shy\\AppData\\Local\\Programs\\PrismLauncher\\prismlauncher.exe",
+      "args": []
+    },
+    {
+      "name": "Firefox",
+      "description": "Web browser",
+      "path": "C:\\Program Files\\Mozilla Firefox\\firefox.exe",
+      "args": []
+    },
+    {
+      "name": "alacritty",
+      "description": "Terminal emulator",
+      "path": "C:\\Users\\tr4shy\\.local\\bin\\alacritty-wrapper.exe",
+      "args": []
+    },
+    {
+      "name": "WezTerm",
+      "description": "Terminal emulator",
+      "path": "C:\\Program Files\\WezTerm\\wezterm-gui.exe",
+      "args": []
+    },
+    {
+      "name": "Visual Studio",
+      "description": "IDE",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\IDE\\devenv.exe",
+      "args": []
+    },
+    {
+      "name": "Adobe Photoshop 2026",
+      "description": "Image editor",
+      "path": "C:\\Program Files\\Adobe\\Adobe Photoshop 2026\\Photoshop.exe",
+      "args": []
+    },
+    {
+      "name": "Adobe Premiere Pro 2026",
+      "description": "Video editor",
+      "path": "C:\\Program Files\\Adobe\\Adobe Premiere Pro 2026\\Adobe Premiere Pro.exe",
+      "args": []
+    },
+    {
+      "name": "Adobe After Effects 2025",
+      "description": "Motion graphics",
+      "path": "C:\\Program Files\\Adobe\\Adobe After Effects 2025\\Support Files\\AfterFX.exe",
+      "args": []
+    },
+    {
+      "name": "OBS Studio",
+      "description": "Streaming and recording",
+      "path": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe",
+      "args": []
+    },
+    {
+      "name": "VLC media player",
+      "description": "Media player",
+      "path": "C:\\Program Files\\VideoLAN\\VLC\\vlc.exe",
+      "args": []
+    },
+    {
+      "name": "FL Studio 2025",
+      "description": "Music production",
+      "path": "C:\\Program Files\\Image-Line\\FL Studio 2025\\FL64.exe",
+      "args": []
+    },
+    {
+      "name": "Blender",
+      "description": "3D creation suite",
+      "path": "C:\\Program Files\\Blender Foundation\\Blender 5.0\\blender-launcher.exe",
+      "args": []
+    },
+    {
+      "name": "Blockbench",
+      "description": "Low-poly modeling",
+      "path": "C:\\Users\\tr4shy\\AppData\\Local\\Programs\\Blockbench\\Blockbench.exe",
+      "args": []
+    },
+    {
+      "name": "Chatterino",
+      "description": "Twitch chat client",
+      "path": "C:\\Program Files\\Chatterino\\chatterino.exe",
+      "args": []
+    },
+    {
+      "name": "PowerToys",
+      "description": "Windows power-user tools",
+      "path": "C:\\Users\\tr4shy\\AppData\\Local\\PowerToys\\PowerToys.exe",
+      "args": []
+    },
+    {
+      "name": "Windhawk",
+      "description": "Windows customization",
+      "path": "C:\\Program Files\\Windhawk\\windhawk.exe",
+      "args": []
+    },
+    {
+      "name": "Seelen UI",
+      "description": "Desktop shell tweak",
+      "path": "C:\\Program Files\\Seelen\\Seelen UI\\seelen-ui.exe",
+      "args": []
+    },
+    {
+      "name": "Live Wall",
+      "description": "Live wallpaper app",
+      "path": "C:\\Users\\tr4shy\\live-wall\\dist\\Live Wall v0.1.0\\live-wall.exe",
+      "args": [],
+      "runAsAdmin": true
+    },
+    {
+      "name": "Zebar",
+      "description": "Status bar",
+      "path": "C:\\Program Files\\glzr.io\\Zebar\\zebar.exe",
+      "args": []
+    },
+    {
+      "name": "QMK Toolbox",
+      "description": "Keyboard flashing tool",
+      "path": "C:\\Program Files\\QMK Toolbox\\qmk_toolbox.exe",
+      "args": []
+    },
+    {
+      "name": "HWiNFO64",
+      "description": "Hardware monitoring",
+      "path": "C:\\Program Files\\HWiNFO64\\HWiNFO64.exe",
+      "args": []
+    },
+    {
+      "name": "Logitech G HUB",
+      "description": "Peripheral control",
+      "path": "C:\\Program Files\\LGHUB\\lghub.exe",
+      "args": []
+    }
+  ]
+}

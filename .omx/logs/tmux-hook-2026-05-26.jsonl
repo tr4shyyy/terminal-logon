@@ -1,0 +1,2 @@
+{"timestamp":"2026-05-26T09:58:48.503Z","type":"tmux_hook","mode":null,"reason":"invalid_config","turn_id":"019e63b0-c44d-7f51-aa75-5994ca620810","thread_id":"019e63af-b879-7862-934c-ae0c29e208cc","target":null,"dry_run":false,"sent":false,"event":"injection_skipped"}
+{"timestamp":"2026-05-26T09:58:48.620Z","type":"auto_nudge_skipped","reason":"unmanaged_session"}

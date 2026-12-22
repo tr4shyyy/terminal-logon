@@ -1,8 +1,0 @@
-./main.go
-./typing.go
-./typing_profile.go
-./weather.go
-./main_test.go
-./typing_profile_test.go
-./typing_test.go
-./weather_test.go

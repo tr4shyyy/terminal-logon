@@ -1,0 +1,11 @@
+{
+  "score": 95,
+  "threshold": 90,
+  "verdict": "pass",
+  "category_match": true,
+  "differences": [],
+  "suggestions": [],
+  "reasoning": "The rendered terminal text frame shows the bordered Launcher over the main menu with the title and command line visible. The short-terminal test confirms the highlighted row stays visible without overflow.",
+  "next_actions": [],
+  "review_basis": "Rendered text frame and requested layout. No reference screenshot was supplied."
+}

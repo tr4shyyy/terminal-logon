@@ -51,6 +51,27 @@ func TestLoadWeatherAPIKeyFromDotEnv(t *testing.T) {
 	}
 }
 
+func TestLoadWeatherAPIKeyFromTermLogonHome(t *testing.T) {
+	t.Setenv("OPENWEATHER_API_KEY", "")
+
+	tempDir := t.TempDir()
+	t.Setenv("TERM_LOGON_HOME", tempDir)
+
+	envPath := filepath.Join(tempDir, weatherEnvFile)
+	if err := os.WriteFile(envPath, []byte("OPENWEATHER_API_KEY=home-secret\n"), 0o600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	key, err := loadWeatherAPIKey()
+	if err != nil {
+		t.Fatalf("loadWeatherAPIKey returned error: %v", err)
+	}
+
+	if key != "home-secret" {
+		t.Fatalf("expected TERM_LOGON_HOME key, got %q", key)
+	}
+}
+
 func TestLoadWeatherAPIKeyMissing(t *testing.T) {
 	t.Setenv("OPENWEATHER_API_KEY", "")
 

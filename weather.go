@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -42,30 +43,20 @@ type dailyForecast struct {
 }
 
 type openWeatherResponse struct {
-	TimezoneOffset int `json:"timezone_offset"`
-	Current        struct {
-		Temp    float64 `json:"temp"`
+	List []struct {
+		Dt      int64 `json:"dt"`
 		Weather []struct {
 			Main string `json:"main"`
 		} `json:"weather"`
-	} `json:"current"`
-	Hourly []struct {
-		Dt      int64   `json:"dt"`
-		Temp    float64 `json:"temp"`
-		Weather []struct {
-			Main string `json:"main"`
-		} `json:"weather"`
-	} `json:"hourly"`
-	Daily []struct {
-		Dt   int64 `json:"dt"`
-		Temp struct {
-			Min float64 `json:"min"`
-			Max float64 `json:"max"`
-		} `json:"temp"`
-		Weather []struct {
-			Main string `json:"main"`
-		} `json:"weather"`
-	} `json:"daily"`
+		Main struct {
+			Temp    float64 `json:"temp"`
+			TempMin float64 `json:"temp_min"`
+			TempMax float64 `json:"temp_max"`
+		} `json:"main"`
+	} `json:"list"`
+	City struct {
+		Timezone int `json:"timezone"`
+	} `json:"city"`
 }
 
 func fetchWeatherData() (*weatherData, error) {
@@ -75,7 +66,7 @@ func fetchWeatherData() (*weatherData, error) {
 	}
 
 	url := fmt.Sprintf(
-		"https://api.openweathermap.org/data/3.0/onecall?lat=%.4f&lon=%.4f&units=metric&appid=%s",
+		"https://api.openweathermap.org/data/2.5/forecast?lat=%.4f&lon=%.4f&units=metric&appid=%s",
 		weatherLatitude,
 		weatherLongitude,
 		apiKey,
@@ -102,21 +93,26 @@ func fetchWeatherData() (*weatherData, error) {
 		return nil, fmt.Errorf("weather response parse failed: %w", err)
 	}
 
+	if len(payload.List) == 0 {
+		return nil, fmt.Errorf("weather response parse failed: forecast list was empty")
+	}
+
+	current := payload.List[0]
 	condition := "Unknown"
-	if len(payload.Current.Weather) > 0 && payload.Current.Weather[0].Main != "" {
-		condition = payload.Current.Weather[0].Main
+	if len(current.Weather) > 0 && current.Weather[0].Main != "" {
+		condition = current.Weather[0].Main
 	}
 
 	result := &weatherData{
 		Location:       weatherLocation,
 		Scale:          weatherScale,
 		Condition:      condition,
-		Temperature:    toDisplayTemp(payload.Current.Temp, weatherScale),
-		TimezoneOffset: payload.TimezoneOffset,
+		Temperature:    toDisplayTemp(current.Main.Temp, weatherScale),
+		TimezoneOffset: payload.City.Timezone,
 	}
 
-	for _, item := range payload.Hourly {
-		if len(result.Hourly) == 12 {
+	for _, item := range payload.List {
+		if len(result.Hourly) == 4 {
 			break
 		}
 
@@ -126,18 +122,32 @@ func fetchWeatherData() (*weatherData, error) {
 		}
 
 		result.Hourly = append(result.Hourly, hourlyForecast{
-			TimeLabel:   formatHourLabel(item.Dt, payload.TimezoneOffset),
-			Temperature: toDisplayTemp(item.Temp, weatherScale),
+			TimeLabel:   formatHourLabel(item.Dt, payload.City.Timezone),
+			Temperature: toDisplayTemp(item.Main.Temp, weatherScale),
 			Condition:   condition,
 		})
 	}
 
-	for index, item := range payload.Daily {
-		if index == 0 {
+	currentDay := formatWeatherTime(current.Dt, payload.City.Timezone).Format("2006-01-02")
+	dailyBuckets := make(map[string][]struct {
+		low       float64
+		high      float64
+		condition string
+		dt        int64
+	})
+	dayOrder := make([]string, 0, 5)
+
+	for _, item := range payload.List {
+		dayKey := formatWeatherTime(item.Dt, payload.City.Timezone).Format("2006-01-02")
+		if dayKey == currentDay {
 			continue
 		}
-		if len(result.Daily) == 7 {
-			break
+
+		if _, exists := dailyBuckets[dayKey]; !exists {
+			if len(dayOrder) == 5 {
+				continue
+			}
+			dayOrder = append(dayOrder, dayKey)
 		}
 
 		condition := "Unknown"
@@ -145,11 +155,41 @@ func fetchWeatherData() (*weatherData, error) {
 			condition = item.Weather[0].Main
 		}
 
+		dailyBuckets[dayKey] = append(dailyBuckets[dayKey], struct {
+			low       float64
+			high      float64
+			condition string
+			dt        int64
+		}{
+			low:       item.Main.TempMin,
+			high:      item.Main.TempMax,
+			condition: condition,
+			dt:        item.Dt,
+		})
+	}
+
+	for _, dayKey := range dayOrder {
+		entries := dailyBuckets[dayKey]
+		if len(entries) == 0 {
+			continue
+		}
+
+		low := entries[0].low
+		high := entries[0].high
+		dayTimestamp := entries[0].dt
+		conditionCounts := map[string]int{}
+
+		for _, entry := range entries {
+			low = minFloat(low, entry.low)
+			high = maxFloat(high, entry.high)
+			conditionCounts[entry.condition]++
+		}
+
 		result.Daily = append(result.Daily, dailyForecast{
-			DayLabel:  formatDayLabel(item.Dt, payload.TimezoneOffset),
-			High:      toDisplayTemp(item.Temp.Max, weatherScale),
-			Low:       toDisplayTemp(item.Temp.Min, weatherScale),
-			Condition: condition,
+			DayLabel:  formatDayLabel(dayTimestamp, payload.City.Timezone),
+			High:      toDisplayTemp(high, weatherScale),
+			Low:       toDisplayTemp(low, weatherScale),
+			Condition: mostCommonCondition(conditionCounts),
 		})
 	}
 
@@ -161,10 +201,17 @@ func loadWeatherAPIKey() (string, error) {
 		return key, nil
 	}
 
-	if key, err := loadKeyFromEnvFile(weatherEnvFile); err != nil {
-		return "", err
-	} else if key != "" {
-		return key, nil
+	envPaths := []string{weatherEnvFile}
+	if root, err := termLogonDataDir(); err == nil {
+		envPaths = append([]string{filepath.Join(root, weatherEnvFile)}, envPaths...)
+	}
+
+	for _, path := range envPaths {
+		if key, err := loadKeyFromEnvFile(path); err != nil {
+			return "", err
+		} else if key != "" {
+			return key, nil
+		}
 	}
 
 	return "", fmt.Errorf("OPENWEATHER_API_KEY not set and %s does not contain it", filepath.Clean(weatherEnvFile))
@@ -218,4 +265,43 @@ func formatDayLabel(unixSeconds int64, offsetSeconds int) string {
 
 func formatWeatherTime(unixSeconds int64, offsetSeconds int) time.Time {
 	return time.Unix(unixSeconds+int64(offsetSeconds), 0).UTC()
+}
+
+func mostCommonCondition(counts map[string]int) string {
+	if len(counts) == 0 {
+		return "Unknown"
+	}
+
+	type conditionCount struct {
+		condition string
+		count     int
+	}
+
+	items := make([]conditionCount, 0, len(counts))
+	for condition, count := range counts {
+		items = append(items, conditionCount{condition: condition, count: count})
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].count == items[j].count {
+			return items[i].condition < items[j].condition
+		}
+		return items[i].count > items[j].count
+	})
+
+	return items[0].condition
+}
+
+func minFloat(a float64, b float64) float64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func maxFloat(a float64, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
 }
